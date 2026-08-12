@@ -1,5 +1,9 @@
 # Yobotics Y20W — Robonix Robot Deployment
 
+<p align="center">
+  <img src="assets/robot.jpg" alt="Yobotics Y20W Robot" width="600">
+</p>
+
 Robonix deployment repository for the **Yobotics Y20W** robot.
 
 This repository provides a complete Robonix deployment configuration for the Y20W robot, integrating chassis control, Livox LiDAR, Intel RealSense RGB-D camera, navigation, speech interaction, and scene understanding.
