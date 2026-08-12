@@ -1,0 +1,21 @@
+manifestVersion: 1
+
+build: bash scripts/build.sh
+
+start: bash scripts/start.sh
+
+package:
+  name: "robonix.primitive.livox"
+  version: 0.0.1
+  description: "TODO: describe what this primitive package provides."
+  tags:
+    - primitive
+    - robonix
+  maintainers:
+    - Your Name <you@example.com>
+  license: Apache-2.0
+
+capabilities:
+  - name: robonix-livox/primitives/livox/buildpicture
+
+depends: []

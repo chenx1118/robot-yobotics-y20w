@@ -1,0 +1,20 @@
+manifestVersion: 1
+
+package:
+  name: robonix.service.speech_asr
+  version: 0.1.0
+  description: Robonix streaming ASR service.
+  tags:
+    - service
+    - speech
+    - asr
+  license: MIT
+  maintainers:
+    - Robonix User
+
+build: bash scripts/build.sh
+start: bash scripts/start.sh
+
+capabilities:
+  - name: robonix/service/speech/asr_stream
+  - name: robonix/service/speech/wake_word

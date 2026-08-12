@@ -1,0 +1,2 @@
+(.venv) nvidia@nvidia-desktop:~/robonix-livox/primitives/chassis_lcm$ python3 lcm_manual_send.py NAV_CONTROL 0.2 0 0 0 20
+

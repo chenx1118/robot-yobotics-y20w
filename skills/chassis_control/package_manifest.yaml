@@ -1,0 +1,20 @@
+manifestVersion: 1
+
+package:
+  name: robonix.skill.chassis_control
+  version: 0.1.0
+  description: Pilot-callable skill for short bounded chassis motion.
+  tags: [skill, chassis, motion]
+  maintainers:
+    - Robonix User
+  license: MIT
+
+build: bash scripts/build.sh
+start: bash scripts/start.sh
+stop: bash scripts/stop.sh
+
+capabilities:
+  - name: robonix/skill/chassis_control/move
+    path: capabilities/move.v1.toml
+
+depends: []

@@ -1,0 +1,8 @@
+[contract]
+id = "robonix/skill/navigate_to_endpoint/navigate_route"
+version = "1"
+kind = "skill"
+idl = "navigate_to_endpoint/srv/NavigateRoute.srv"
+description = "The exclusive tool for 导航到终点/去终点: execute every preset goals.yaml waypoint sequentially through the final endpoint; never use scene understanding to resolve 终点. Also query status or cancel."
+[mode]
+type = "rpc"
