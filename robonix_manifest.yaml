@@ -1,4 +1,3 @@
-```yaml
 manifestVersion: 1
 
 catalog:
@@ -159,4 +158,3 @@ skill:
   - name: chassis_control
     path: "${ROBONIX_DEPLOY_DIR}/skills/chassis_control"
     config: {}
-```
