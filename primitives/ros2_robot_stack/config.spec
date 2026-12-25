@@ -1,9 +1,10 @@
-livox_setup: {type: string, default: /home/nvidia/BPP/livox_ws/install/setup.bash}
-lio_setup: {type: string, default: /home/nvidia/BPP/superlioT/install/setup.bash}
-nav_setup: {type: string, default: /home/nvidia/BPP/nav/install_ros2/setup.bash}
-start_livox: {type: bool, default: true}
-start_lio: {type: bool, default: true}
-start_navigation: {type: bool, default: true}
-lio_mode: {type: string, default: relocation, choices: [relocation, mapping]}
-start_rviz: {type: bool, default: true}
-goals_path: {type: string, default: /home/nvidia/BPP/nav/src/cpp_nav/config/goals.yaml}
+specVersion: 1
+properties:
+  livox_setup: {type: string}
+  lio_setup: {type: string}
+  nav_setup: {type: string}
+  start_livox: {type: boolean, default: true}
+  start_lio: {type: boolean, default: true}
+  start_navigation: {type: boolean, default: false}
+  lio_mode: {type: string, default: relocation, enum: [relocation, mapping]}
+  start_rviz: {type: boolean, default: false}

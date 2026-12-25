@@ -1,9 +1,10 @@
+from pathlib import Path
 import sys
 import grpc
 
 sys.path.insert(
     0,
-    "/home/nvidia/robonix-livox/skills/chassis_control/rbnx-build/codegen/proto_gen"
+    str(Path(__file__).resolve().parents[1] / "skills/chassis_control/rbnx-build/codegen/proto_gen")
 )
 
 import liaison_pb2

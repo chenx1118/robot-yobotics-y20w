@@ -19,7 +19,6 @@ class CmdVelToLCM(Node):
     def __init__(self):
         super().__init__("cmd_vel_to_lcm")
 
-        # LCM配置
         self.lcm_url = (
             "udpm://239.255.76.67:7667?ttl=1"
         )
@@ -45,7 +44,6 @@ class CmdVelToLCM(Node):
         self.watchdog_active = False
 
 
-        # 订阅ROS2 cmd_vel
         self.sub = self.create_subscription(
             Twist,
             "/cmd_vel",
@@ -79,16 +77,12 @@ class CmdVelToLCM(Node):
         # --------------------------
         # ROS cmd_vel
         #
-        # linear.x  前后
-        # linear.y  横移
-        # angular.z 转向
         #
         # --------------------------
 
         lcm_msg.velocity[0] = values[0]
         lcm_msg.velocity[1] = values[1]
 
-        # Robonix约定:
         # velocity[2] = wz
         lcm_msg.velocity[2] = values[2]
 

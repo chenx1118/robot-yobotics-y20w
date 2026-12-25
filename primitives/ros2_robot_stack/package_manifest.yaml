@@ -4,7 +4,9 @@ package:
   version: 0.1.0
   description: Supervises Livox ROS driver, SuperLIO and the ROS 2 navigation stack.
   tags: [primitive, ros2, lidar, localization, navigation]
-  maintainers: [Robonix User]
+  maintainers:
+    - chenx1118
+    - Hourse-xing
   license: MIT
 build: bash scripts/build.sh
 start: bash scripts/start.sh

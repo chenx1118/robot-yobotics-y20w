@@ -6,8 +6,6 @@ import math
 import time
 from typing import Optional
 
-import lcm
-
 from chassis_lcm.lcm_types.navigationtmp import navigationtmp
 
 
@@ -15,7 +13,7 @@ log = logging.getLogger("chassis_lcm.driver")
 
 
 class LcmChassisDriver:
-    """通过 NAV_CONTROL 发布 navigationtmp 运动指令。"""
+    """Publish Y20W navigationtmp frames on NAV_CONTROL."""
 
     def __init__(
         self,
@@ -37,6 +35,8 @@ class LcmChassisDriver:
 
         self._lcm = None
         if not self._dry_run:
+            import lcm
+
             self._lcm = lcm.LCM(self._lcm_url)
 
     @staticmethod
@@ -66,36 +66,18 @@ class LcmChassisDriver:
             else int(state)
         )
 
+        log.info("%s channel=%s velocity=[%.3f, %.3f, %.3f] state=%d",
+                 "DRY RUN" if self._dry_run else "LCM",
+                 self._channel, vx, vy, wz, message_state)
         if self._dry_run:
-            log.info(
-                "[DRY RUN] channel=%s "
-                "velocity=[%.3f, %.3f, 0.000] "
-                "yaw_velocity=%.3f yaw_cmd=0.000 state=%d",
-                self._channel,
-                vx,
-                vy,
-                wz,
-                message_state,
-            )
             return
-
-        log.info(
-                "[DRY RUN] channel=%s "
-                "velocity=[%.3f, %.3f, %.3f] "
-                "yaw_velocity=0.000 yaw_cmd=0.000 state=%d",
-                self._channel,
-                vx,
-                vy,
-                wz,
-                message_state,
-        )
 
         if self._lcm is None:
             raise RuntimeError("LCM is not initialized")
 
         msg = navigationtmp()
 
-        # 已根据 Get_upper_cmd() 确认的字段映射。
+        # The Y20W controller reads yaw rate from velocity[2].
         msg.velocity[0] = vx
         msg.velocity[1] = vy
         msg.velocity[2] = wz
@@ -125,10 +107,7 @@ class LcmChassisDriver:
         count = max(1, int(count))
         interval_sec = max(0.001, float(interval_sec))
 
-        for _ in range(count):
-            try:
-                self.send_stop()
-            except Exception:
-                log.exception("Failed to publish stop command")
-
-            time.sleep(interval_sec)
+        for index in range(count):
+            if index:
+                time.sleep(interval_sec)
+            self.send_stop()

@@ -6,15 +6,16 @@ package:
   description: Pilot-callable skill for short bounded chassis motion.
   tags: [skill, chassis, motion]
   maintainers:
-    - Robonix User
+    - chenx1118
+    - Hourse-xing
   license: MIT
 
 build: bash scripts/build.sh
 start: bash scripts/start.sh
-stop: bash scripts/stop.sh
 
 capabilities:
   - name: robonix/skill/chassis_control/move
+    transport: mcp
     path: capabilities/move.v1.toml
 
 depends: []

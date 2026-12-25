@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shlex
 import signal
 import subprocess
 import threading
@@ -31,13 +32,8 @@ def _bool(name: str, default: bool) -> bool:
 
 
 def _ros_shell(command: str) -> str:
-    setups = [
-        "/opt/ros/humble/setup.bash",
-        str(_cfg["livox_setup"]),
-        str(_cfg["lio_setup"]),
-        str(_cfg["nav_setup"]),
-    ]
-    source = " && ".join(f"source {path!s}" for path in setups)
+    setups = ["/opt/ros/humble/setup.bash", *_cfg["setups"]]
+    source = " && ".join(f"source {shlex.quote(path)}" for path in setups)
     return f"{source} && exec {command}"
 
 
@@ -84,20 +80,14 @@ def _monitor() -> None:
 @stack.on_init
 def init(cfg: dict):
     global _cfg
-    _cfg = {
-        "livox_setup": cfg.get("livox_setup", "/home/nvidia/BPP/livox_ws/install/setup.bash"),
-        "lio_setup": cfg.get("lio_setup", "/home/nvidia/BPP/superlioT/install/setup.bash"),
-        "nav_setup": cfg.get("nav_setup", "/home/nvidia/BPP/nav/install_ros2/setup.bash"),
-        "start_livox": cfg.get("start_livox", True),
-        "start_lio": cfg.get("start_lio", True),
-        "start_navigation": cfg.get("start_navigation", True),
-        "lio_mode": str(cfg.get("lio_mode", "relocation")),
-        "start_rviz": cfg.get("start_rviz", True),
-        "goals_path": str(cfg.get("goals_path", "/home/nvidia/BPP/nav/src/cpp_nav/config/goals.yaml")),
-    }
-    for key in ("livox_setup", "lio_setup", "nav_setup", "goals_path"):
-        if not os.path.exists(str(_cfg[key])):
-            return Err(f"{key} does not exist: {_cfg[key]}")
+    _cfg = dict(cfg, setups=[], lio_mode=cfg.get("lio_mode", "relocation"))
+    for flag, key in (("start_livox", "livox_setup"), ("start_lio", "lio_setup"),
+                      ("start_navigation", "nav_setup")):
+        if _bool(flag, flag != "start_navigation"):
+            path = cfg.get(key, "")
+            if not path or not os.path.isabs(path) or not os.path.isfile(path):
+                return Err(f"{key} must point to an installed workspace setup file")
+            _cfg["setups"].append(path)
     if _cfg["lio_mode"] not in {"relocation", "mapping"}:
         return Err("lio_mode must be relocation or mapping")
     return Ok()
@@ -115,8 +105,8 @@ def activate():
             if _bool("start_lio", True):
                 launch = "relocation.launch.py" if _cfg["lio_mode"] == "relocation" else "Livox_mid360.launch.py"
                 _spawn("super_lio", f"ros2 launch super_lio {launch} rviz:=false")
-            if _bool("start_navigation", True):
-                rviz = "true" if _bool("start_rviz", True) else "false"
+            if _bool("start_navigation", False):
+                rviz = "true" if _bool("start_rviz", False) else "false"
                 _spawn(
                     "navigation",
                     "ros2 launch ybt_nav nav.launch.py "

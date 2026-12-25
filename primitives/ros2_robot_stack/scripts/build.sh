@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-set -euo pipefail
-PKG="${RBNX_PACKAGE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-rbnx codegen -p "$PKG"
+set -eo pipefail
+cd "${RBNX_PACKAGE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+exec bash ../../scripts/build_package.sh

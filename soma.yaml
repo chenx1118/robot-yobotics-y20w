@@ -5,5 +5,5 @@ urdf:
 
 robot:
   id: robonix_livox_01
-  display_name: Robonix Livox Robot
+  display_name: Yobotics Y20W
   family: mobile_robot

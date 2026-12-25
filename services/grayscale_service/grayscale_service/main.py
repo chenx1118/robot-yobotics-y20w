@@ -6,13 +6,8 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 import time
 from typing import Any
-
-import cv2
-from cv_bridge import CvBridge
-from sensor_msgs.msg import Image
 
 from robonix_api import ATLAS, Deferred, Ok, Service
 from robonix_api.atlas_types import Transport
@@ -32,143 +27,13 @@ service = Service(
     namespace="robonix/service/grayscale",
 )
 
-bridge = CvBridge()
-
 state: dict[str, Any] = {
     "camera_provider_id": "realsense_camera",
     "window_name": "Robonix Grayscale",
     "input_topic": "",
     "camera_channel": None,
-    "subscription": None,
-
-    "display_enabled": False,
-    "latest_gray": None,
-    "frame_count": 0,
-    "last_frame_time": 0.0,
-    "last_error": "",
-
-    "lock": threading.Lock(),
-    "stop_event": threading.Event(),
-    "display_thread": None,
     "viewer_process": None,
 }
-
-
-def image_callback(msg: Image) -> None:
-    """Receive RGB frames and convert them to grayscale."""
-    try:
-        # RealSense RGB 常见为 rgb8，这里统一转换为 OpenCV BGR。
-        bgr = bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-
-        with state["lock"]:
-            state["latest_gray"] = gray
-            state["frame_count"] += 1
-            state["last_frame_time"] = time.time()
-
-            frame_count = state["frame_count"]
-
-        if frame_count % 150 == 0:
-            log.info(
-                "received %d frames, gray shape=%s",
-                frame_count,
-                gray.shape,
-            )
-
-    except Exception as exc:
-        with state["lock"]:
-            state["last_error"] = str(exc)
-
-        log.exception("image conversion failed")
-
-
-def display_loop() -> None:
-    """Display the latest grayscale image while enabled."""
-    window_open = False
-
-    try:
-        while not state["stop_event"].is_set():
-            with state["lock"]:
-                enabled = bool(state["display_enabled"])
-                window_name = str(state["window_name"])
-                latest = state["latest_gray"]
-
-                frame = None if latest is None else latest.copy()
-
-            if enabled and frame is not None:
-                try:
-                    cv2.imshow(window_name, frame)
-                    window_open = True
-
-                    key = cv2.waitKey(1) & 0xFF
-
-                    # 在窗口中按 q 或 Esc 也可以关闭显示。
-                    if key in (ord("q"), 27):
-                        with state["lock"]:
-                            state["display_enabled"] = False
-
-                        log.info("display disabled from keyboard")
-
-                except Exception as exc:
-                    log.exception("OpenCV display failed")
-
-                    with state["lock"]:
-                        state["last_error"] = str(exc)
-                        state["display_enabled"] = False
-
-                    time.sleep(0.2)
-
-            else:
-                if window_open:
-                    try:
-                        cv2.destroyWindow(window_name)
-                    except cv2.error:
-                        pass
-
-                    window_open = False
-
-                time.sleep(0.03)
-
-    finally:
-        try:
-            cv2.destroyAllWindows()
-        except cv2.error:
-            pass
-
-
-def start_display_thread() -> None:
-    thread = state.get("display_thread")
-
-    if thread is not None and thread.is_alive():
-        return
-
-    state["stop_event"].clear()
-
-    thread = threading.Thread(
-        target=display_loop,
-        name="grayscale-display",
-        daemon=True,
-    )
-
-    state["display_thread"] = thread
-    thread.start()
-
-
-def stop_display_thread() -> None:
-    with state["lock"]:
-        state["display_enabled"] = False
-
-    state["stop_event"].set()
-
-    thread = state.get("display_thread")
-    if thread is not None and thread.is_alive():
-        thread.join(timeout=2.0)
-
-    try:
-        cv2.destroyAllWindows()
-    except cv2.error:
-        pass
-
 
 
 def stop_viewer_process() -> None:
@@ -234,7 +99,7 @@ def set_display(req: SetDisplay_Request) -> SetDisplay_Response:
         env.setdefault("DISPLAY", ":0")
 
         if not env.get("XAUTHORITY"):
-            default_xauthority = "/home/nvidia/.Xauthority"
+            default_xauthority = os.path.expanduser("~/.Xauthority")
 
             if os.path.exists(default_xauthority):
                 env["XAUTHORITY"] = default_xauthority
@@ -249,6 +114,7 @@ def set_display(req: SetDisplay_Request) -> SetDisplay_Response:
                     "-m",
                     viewer_module,
                     input_topic,
+                    state["window_name"],
                 ],
                 env=env,
                 start_new_session=True,
@@ -306,7 +172,6 @@ def set_display(req: SetDisplay_Request) -> SetDisplay_Response:
 
 
 @service.on_init
-
 def on_init(cfg: dict):
     """Parse deployment configuration."""
 
@@ -340,8 +205,7 @@ def on_init(cfg: dict):
 @service.on_activate
 def on_activate():
     """
-    Discover the RGB camera primitive through Atlas and subscribe to
-    its resolved ROS 2 topic using sensor-data-compatible QoS.
+    Resolve the RGB topic. Only the viewer subscribes when requested.
     """
 
     provider_id = str(state["camera_provider_id"])
@@ -368,21 +232,6 @@ def on_activate():
     state["camera_channel"] = channel
     state["input_topic"] = channel.endpoint
 
-    # RealSense 图像通常使用 sensor-data/best-effort QoS。
-    # declare=False 表示这里是消费已有相机能力，不把它声明成服务输出。
-    subscription = service.create_subscription(
-        contract_id="robonix/primitive/camera/rgb",
-        topic=channel.endpoint,
-        msg_type=Image,
-        callback=image_callback,
-        qos="best_effort",
-        declare=False,
-    )
-
-    state["subscription"] = subscription
-
-    start_display_thread()
-
     log.info(
         "connected camera provider=%s topic=%s",
         camera_capability.provider_id,
@@ -393,18 +242,15 @@ def on_activate():
 
 
 @service.on_deactivate
+@service.on_shutdown
 def on_deactivate():
     stop_viewer_process()
-    stop_display_thread()
-    log.info("deactivated")
+    channel = state["camera_channel"]
+    if channel is not None:
+        channel.close()
+        state["camera_channel"] = None
+    state["input_topic"] = ""
     return Ok()
-
-
-@service.on_shutdown
-def on_shutdown():
-    stop_viewer_process()
-    stop_display_thread()
-    log.info("shutdown")
 
 
 def main() -> int:

@@ -68,7 +68,7 @@ def main() -> int:
 
     node = GrayscaleViewer(input_topic)
 
-    window_name = "Robonix Grayscale"
+    window_name = sys.argv[2] if len(sys.argv) > 2 else "Robonix Grayscale"
 
     try:
         cv2.namedWindow(

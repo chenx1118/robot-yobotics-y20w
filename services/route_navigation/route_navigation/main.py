@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
 import signal
 import socketserver
 import subprocess
 import threading
+import time
 import uuid
+from pathlib import Path
 
 import yaml
 from robonix_api import Err, Ok, Service
@@ -37,7 +40,7 @@ def _goal_count() -> int:
 def _ros_check(command: str, timeout: float = 4.0) -> tuple[bool, str]:
     shell = (
         "source /opt/ros/humble/setup.bash && "
-        f"source {_cfg['nav_setup']} && "
+        f"source {shlex.quote(_cfg['nav_setup'])} && "
         f"{command}"
     )
     try:
@@ -50,26 +53,26 @@ def _ros_check(command: str, timeout: float = 4.0) -> tuple[bool, str]:
             check=False,
         )
         return result.returncode == 0, result.stdout.strip()
-    except subprocess.TimeoutExpired:
-        return False, "timed out"
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, type(error).__name__
 
 
 def _navigation_ready() -> tuple[bool, str]:
-    # SuperLIO/relocation may need several seconds after process activation to
-    # consume its first LiDAR/IMU frames.  Wait for the first odometry sample
-    # here so the user's first start request does not become a readiness probe.
+    # Wait for localization to publish after the first lidar and IMU frames.
+    odom = shlex.quote(_cfg["odom"])
+    planner = shlex.quote(_cfg["planner_ready"])
     odom_ok, _ = _ros_check(
-        "ros2 topic echo /lio/odom --once",
+        f"ros2 topic echo {odom} --once",
         timeout=float(_cfg["odom_ready_timeout"]),
     )
     if not odom_ok:
-        return False, "定位未就绪：/lio/odom 没有实时数据，请检查雷达供电和 Livox/SuperLIO"
+        return False, f"No odometry on {odom}"
     ready_ok, ready_output = _ros_check(
-        "ros2 topic echo /ip_planner_ready --once --qos-durability transient_local --qos-reliability reliable",
+        f"ros2 topic echo {planner} --once --qos-durability transient_local --qos-reliability reliable",
         timeout=4.0,
     )
     if not ready_ok or "data: true" not in ready_output.lower():
-        return False, "规划器未就绪：/ip_planner_ready 不是 true"
+        return False, f"Planner not ready on {planner}"
     return True, "ready"
 
 
@@ -85,88 +88,131 @@ def _set_navigation_enabled(enabled: bool) -> tuple[bool, str]:
     return True, output
 
 
-def _poll_locked() -> None:
-    proc = _state["process"]
-    if proc is None:
-        return
-    code = proc.poll()
-    if code is None:
-        _state["last_state"] = "RUNNING"
-        return
-    _state["process"] = None
-    _state["last_state"] = "SUCCEEDED" if code == 0 else "FAILED"
-    _state["detail"] = f"route process exited with code {code}"
+_pending = None
+_cancel_requested = threading.Event()
+_output_uncertain = False
+_closing = False
+
+
+def _reply(accepted, message=None):
+    return {"accepted": accepted, "run_id": _state["run_id"], "state": _state["last_state"],
+            "message": message or _state["detail"]}
+
+
+def _disable():
+    global _output_uncertain
     stopped, detail = _set_navigation_enabled(False)
+    _output_uncertain = not stopped
     if not stopped:
-        log.error("failed to disable navigation after route exit: %s", detail)
+        _state.update(last_state="FAILED", detail=f"Cannot verify output disable: {detail}")
+        log.error("%s", _state["detail"])
+    return stopped
+
+
+def _stop_group(proc):
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+            deadline = time.monotonic() + 1.0
+            while time.monotonic() < deadline:
+                proc.poll()
+                os.killpg(proc.pid, 0)
+                time.sleep(0.05)
+        except ProcessLookupError:
+            return proc.poll() is not None
+    return False
+
+
+def _wait_route(proc):
+    code = proc.wait()
+    with _lock:
+        if _state["process"] is not proc:
+            return
+        stopped = _disable()
+        if not _stop_group(proc):
+            _state.update(last_state="FAILED", detail="Route processes still running")
+            return
+        _state["process"] = None
+        if stopped:
+            _state.update(last_state="SUCCEEDED" if code == 0 else "FAILED",
+                          detail=f"Route exited with code {code}")
 
 
 def _start_route() -> dict:
+    global _pending
     with _lock:
-        _poll_locked()
-        if _state["process"] is not None:
-            return {"accepted": False, "run_id": _state["run_id"], "state": "RUNNING", "message": "route already running"}
-        ready, ready_detail = _navigation_ready()
-        if not ready:
-            _state["last_state"] = "NOT_READY"
-            _state["detail"] = ready_detail
-            return {"accepted": False, "run_id": "", "state": "NOT_READY", "message": ready_detail}
-        enabled, enable_detail = _set_navigation_enabled(True)
-        if not enabled:
-            message = f"无法启用导航速度输出：{enable_detail}"
-            _state["last_state"] = "NOT_READY"
-            _state["detail"] = message
-            return {"accepted": False, "run_id": "", "state": "NOT_READY", "message": message}
+        if _closing or _pending or _state["process"] is not None or _output_uncertain:
+            return _reply(False, "Route busy or output disable unconfirmed")
+        _cancel_requested.clear()
+        _pending = run_id = str(uuid.uuid4())
+        _state.update(run_id=run_id, last_state="NOT_READY", detail="Checking navigation")
+    try:
         count = _goal_count()
-        run_id = str(uuid.uuid4())
+        ready, detail = _navigation_ready()
+    except Exception as exc:
+        ready, detail = False, str(exc)
+    with _lock:
+        if _pending != run_id or _cancel_requested.is_set():
+            return _reply(False, "Route start cancelled")
+        _pending = None
+        if not ready:
+            _state["detail"] = detail
+            return _reply(False)
+        enabled, detail = _set_navigation_enabled(True)
+        if not enabled or _cancel_requested.is_set():
+            _state["detail"] = "Start cancelled" if enabled else f"Enable failed: {detail}"
+            _disable()
+            return _reply(False)
         command = (
             "source /opt/ros/humble/setup.bash && "
-            f"source {_cfg['nav_setup']} && "
+            f"source {shlex.quote(_cfg['nav_setup'])} && "
             "exec ros2 run ybt_nav goal.py --ros-args "
-            f"-p config_path:={_cfg['config_path']} "
-            f"-p goals_path:={_cfg['goals_path']} -p goal_mode:=auto"
+            f"-p config_path:={shlex.quote(_cfg['config_path'])} "
+            f"-p goals_path:={shlex.quote(_cfg['goals_path'])} -p goal_mode:=auto"
         )
-        proc = subprocess.Popen(["bash", "-lc", command], start_new_session=True)
-        _state.update(process=proc, run_id=run_id, last_state="RUNNING", detail=f"executing {count} configured goals")
-        log.info("route %s started pid=%d goals=%d", run_id, proc.pid, count)
-        return {"accepted": True, "run_id": run_id, "state": "RUNNING", "message": _state["detail"]}
+        try:
+            proc = subprocess.Popen(["bash", "-lc", command], start_new_session=True)
+        except OSError as exc:
+            _state.update(last_state="FAILED", detail=str(exc))
+            _disable()
+            return _reply(False)
+        _state.update(process=proc, last_state="RUNNING", detail=f"Executing {count} goals")
+        threading.Thread(target=_wait_route, args=(proc,), daemon=True).start()
+        return _reply(True)
 
 
 def _status() -> dict:
     with _lock:
-        _poll_locked()
-        return {"accepted": True, "run_id": _state["run_id"], "state": _state["last_state"], "message": _state["detail"]}
+        return _reply(True)
 
 
 def _cancel() -> dict:
+    global _pending
+    _cancel_requested.set()
     with _lock:
-        _poll_locked()
+        _pending = None
+        stopped = _disable()
         proc = _state["process"]
-        if proc is None:
-            stopped, detail = _set_navigation_enabled(False)
-            message = "no route is running; navigation output disabled"
-            if not stopped:
-                message = f"no route is running; failed to disable navigation: {detail}"
-            return {"accepted": stopped, "run_id": _state["run_id"], "state": _state["last_state"], "message": message}
-        try:
-            os.killpg(proc.pid, signal.SIGINT)
-        except ProcessLookupError:
-            pass
-        stopped, detail = _set_navigation_enabled(False)
-        _state["process"] = None
-        _state["last_state"] = "CANCELLED"
-        _state["detail"] = "route cancelled and navigation output disabled"
-        if not stopped:
-            _state["detail"] = f"route cancelled but navigation disable failed: {detail}"
-        return {"accepted": stopped, "run_id": _state["run_id"], "state": "CANCELLED", "message": _state["detail"]}
+        if proc is not None:
+            if not _stop_group(proc):
+                _state.update(last_state="FAILED", detail="Route processes still running")
+                return _reply(False)
+            _state["process"] = None
+        if stopped:
+            _state.update(last_state="CANCELLED", detail="Route stopped and output disabled")
+        return _reply(stopped)
 
 
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self):
+        self.request.settimeout(5.0)
         try:
-            request = json.loads(self.rfile.readline().decode("utf-8"))
+            request = json.loads(self.rfile.readline(4096).decode("utf-8"))
             action = request.get("action", "")
-            result = _start_route() if action == "start" else _cancel() if action == "cancel" else _status() if action == "status" else {"accepted": False, "state": "ERROR", "message": f"unknown action: {action}"}
+            handler = {"start": _start_route, "cancel": _cancel, "status": _status}.get(action)
+            if handler is None:
+                raise ValueError("Unknown navigation action")
+            result = handler()
         except Exception as exc:
             log.exception("route request failed")
             result = {"accepted": False, "state": "ERROR", "message": str(exc)}
@@ -174,26 +220,38 @@ class _Handler(socketserver.StreamRequestHandler):
 
 
 class _UnixServer(socketserver.ThreadingUnixStreamServer):
-    daemon_threads = True
+    daemon_threads = False
 
 
 @service.on_init
 def init(cfg: dict):
     global _cfg
+    _cfg = {"enabled": False}
+    if cfg.get("enabled", False) is False:
+        return Ok()
+    if cfg["enabled"] is not True:
+        return Err("enabled must be a YAML boolean")
     _cfg = {
-        "socket_path": str(cfg.get("socket_path", "/tmp/robonix-route-navigation.sock")),
-        "nav_setup": str(cfg.get("nav_setup", "/home/nvidia/BPP/nav/install_ros2/setup.bash")),
-        "config_path": str(cfg.get("config_path", "/home/nvidia/BPP/nav/src/cpp_nav/config/config.yaml")),
-        "goals_path": str(cfg.get("goals_path", "/home/nvidia/BPP/nav/src/cpp_nav/config/goals.yaml")),
+        "enabled": True,
+        "socket_path": str(cfg.get("socket_path", Path.home() / ".cache" / "robonix-y20w" / "route.sock")),
+        "nav_setup": str(cfg.get("nav_setup", "")),
+        "config_path": str(cfg.get("config_path", "")),
+        "goals_path": str(cfg.get("goals_path", "")),
         "odom_ready_timeout": float(cfg.get("odom_ready_timeout", 15.0)),
     }
     if _cfg["odom_ready_timeout"] <= 0:
         return Err("odom_ready_timeout must be greater than zero")
     for key in ("nav_setup", "config_path", "goals_path"):
-        if not os.path.exists(_cfg[key]):
+        if not os.path.isabs(_cfg[key]) or not os.path.isfile(_cfg[key]):
             return Err(f"{key} does not exist: {_cfg[key]}")
     try:
         _goal_count()
+        with open(_cfg["config_path"], encoding="utf-8") as stream:
+            topics = yaml.safe_load(stream)["topics"]
+        for key in ("odom", "planner_ready"):
+            if not isinstance(topics[key], str) or not topics[key].startswith("/"):
+                return Err(f"Invalid topic: {key}")
+            _cfg[key] = topics[key]
     except Exception as exc:
         return Err(str(exc))
     return Ok()
@@ -201,28 +259,48 @@ def init(cfg: dict):
 
 @service.on_activate
 def activate():
-    global _server, _thread
+    global _server, _thread, _closing
+    if not _cfg.get("enabled"):
+        return Ok()
+    server = None
     try:
-        if os.path.exists(_cfg["socket_path"]):
-            os.unlink(_cfg["socket_path"])
-        _server = _UnixServer(_cfg["socket_path"], _Handler)
-        _thread = threading.Thread(target=_server.serve_forever, name="route-navigation-socket", daemon=True)
+        _closing = False
+        directory = Path(_cfg["socket_path"]).parent
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = directory.stat()
+        if directory.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            return Err("Route socket requires a private directory owned by this user")
+        server = _UnixServer(_cfg["socket_path"], _Handler)
+        os.chmod(_cfg["socket_path"], 0o600)
+        _thread = threading.Thread(target=server.serve_forever, name="route-navigation-socket", daemon=True)
         _thread.start()
+        _server = server
         log.info("route control ready at %s", _cfg["socket_path"])
         return Ok()
     except Exception as exc:
+        if server is not None:
+            server.server_close()
+            Path(_cfg["socket_path"]).unlink(missing_ok=True)
         return Err(f"cannot start route control socket: {exc}")
 
 
 @service.on_deactivate
 def deactivate():
-    _cancel()
-    if _server is not None:
-        _server.shutdown()
-        _server.server_close()
-    if os.path.exists(_cfg.get("socket_path", "")):
+    global _server, _closing
+    if _server is None:
+        if _output_uncertain or _state["process"] is not None:
+            result = _cancel()
+            return Ok() if result["accepted"] else Err(result["message"])
+        return Ok()
+    _closing = True
+    _cancel_requested.set()
+    _server.shutdown()
+    result = _cancel()
+    _server.server_close()
+    _server = None
+    if os.path.exists(_cfg["socket_path"]):
         os.unlink(_cfg["socket_path"])
-    return Ok()
+    return Ok() if result["accepted"] else Err(result["message"])
 
 
 @service.on_shutdown

@@ -1,16 +1,13 @@
 <?xml version="1.0"?>
 <robot name="robonix_livox">
 
-  <!-- 机器人底盘基准坐标系 -->
+  <!-- Chassis reference frame -->
   <link name="base_link"/>
 
-  <!-- MID-360 点云使用的坐标系 -->
+  <!-- MID-360 point cloud frame -->
   <link name="livox_frame"/>
 
-  <!--
-    暂时使用零外参，只用于验证 Robonix/Soma 能否启动。
-    做建图和导航前，必须改成 MID-360 相对 base_link 的真实安装位置。
-  -->
+  <!-- Replace the placeholder transform with a measured mount pose before navigation. -->
   <joint name="base_to_livox" type="fixed">
     <parent link="base_link"/>
     <child link="livox_frame"/>

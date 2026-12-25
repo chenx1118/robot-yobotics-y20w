@@ -4,11 +4,14 @@ package:
   version: 0.1.0
   description: Chinese voice skill that executes the complete configured waypoint route.
   tags: [skill, navigation, route, voice]
-  maintainers: [Robonix User]
+  maintainers:
+    - chenx1118
+    - Hourse-xing
   license: MIT
 build: bash scripts/build.sh
 start: bash scripts/start.sh
 capabilities:
   - name: robonix/skill/navigate_to_endpoint/navigate_route
+    transport: mcp
     path: capabilities/navigate_route.v1.toml
 depends: []

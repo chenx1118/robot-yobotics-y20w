@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
 set -eo pipefail
-PKG_ROOT="${RBNX_PACKAGE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-cd "$PKG_ROOT"
-
-export PYTHONPATH="$(rbnx path robonix-api):$PKG_ROOT:${PYTHONPATH:-}"
-
-exec python3 -m mid360_lidar.main
+cd "${RBNX_PACKAGE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+exec bash ../../scripts/start_package.sh mid360_lidar.main

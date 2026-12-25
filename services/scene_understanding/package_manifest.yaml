@@ -12,13 +12,15 @@ package:
     - qwen
   license: MIT
   maintainers:
-    - Robonix User
+    - chenx1118
+    - Hourse-xing
 
 build: bash scripts/build.sh
 start: bash scripts/start.sh
 
 capabilities:
   - name: robonix/service/vision/describe_scene
+    transport: mcp
     path: capabilities/describe_scene.v1.toml
 
 depends: []

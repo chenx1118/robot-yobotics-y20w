@@ -13,7 +13,7 @@ DEFAULT_CHANNEL = "NAV_CONTROL"
 
 if __name__ == "__main__":
 
-    # 参数:
+    # Arguments:
     # channel vx vy wz state count
 
     channel = DEFAULT_CHANNEL
@@ -58,7 +58,7 @@ if __name__ == "__main__":
     msg.state = state
 
 
-    print("发送参数:")
+    print("Send arguments:")
     print("channel:", channel)
     print("velocity:", msg.velocity)
     print("state:", state)

@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import socket
+import os
+import struct
+from pathlib import Path
 
 from robonix_api import Err, Ok, Skill
 from navigate_to_endpoint_mcp import NavigateRoute_Request, NavigateRoute_Response
@@ -14,8 +17,9 @@ skill = Skill(id="navigate_to_endpoint", namespace="robonix/skill/navigate_to_en
 log = logging.getLogger("navigate_to_endpoint")
 logging.basicConfig(level=logging.INFO, format="[navigate_to_endpoint] %(levelname)s %(message)s")
 _active = False
-_socket_path = "/tmp/robonix-route-navigation.sock"
-_request_timeout = 25.0
+_enabled = False
+_socket_path = str(Path.home() / ".cache" / "robonix-y20w" / "route.sock")
+_request_timeout = 30.0
 
 
 def _request(action: str) -> dict:
@@ -24,6 +28,9 @@ def _request(action: str) -> dict:
         # on the first request, so this must exceed its odometry-ready timeout.
         client.settimeout(_request_timeout)
         client.connect(_socket_path)
+        peer = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        if struct.unpack("3i", peer)[1] != os.getuid():
+            raise PermissionError("Unexpected navigation service user")
         client.sendall((json.dumps({"action": action}) + "\n").encode("utf-8"))
         chunks = bytearray()
         while not chunks.endswith(b"\n"):
@@ -31,18 +38,17 @@ def _request(action: str) -> dict:
             if not data:
                 break
             chunks.extend(data)
+            if len(chunks) > 65536:
+                raise ValueError("Oversized navigation response")
     return json.loads(chunks.decode("utf-8"))
 
 
 @skill.mcp(
     "robonix/skill/navigate_to_endpoint/navigate_route",
     description=(
-        "这是‘导航到终点’的唯一指定工具，执行或控制机器人预设路线导航。用户只要说‘导航到终点’、"
-        "‘去终点’、‘前往终点’、‘按预设路线出发’、"
-        "‘开始巡航’时，action 必须为 start；start 的含义是读取 goals.yaml，从第一个目标点开始，"
-        "按配置顺序逐个经过所有目标点，最后一个点才是终点。用户询问导航进度或状态时用 status；"
-        "用户说停止、取消导航时用 cancel。这里的‘终点’永远是 goals.yaml 的最后一个预设点，"
-        "不是摄像头场景中的物体或位置；禁止为此调用场景理解、视觉定位或询问终点坐标。"
+        "Use start to follow every configured waypoint through the final endpoint. "
+        "Use status for progress or cancel to stop. The endpoint is the last entry "
+        "in goals.yaml and does not require a camera observation."
     ),
 )
 def navigate_route(req: NavigateRoute_Request) -> NavigateRoute_Response:
@@ -66,7 +72,8 @@ def navigate_route(req: NavigateRoute_Request) -> NavigateRoute_Response:
 
 @skill.on_init
 def init(cfg: dict):
-    global _socket_path, _request_timeout
+    global _socket_path, _request_timeout, _enabled
+    _enabled = cfg.get("enabled") is True
     _socket_path = str(cfg.get("socket_path", _socket_path))
     _request_timeout = float(cfg.get("request_timeout", _request_timeout))
     if not _socket_path:
@@ -79,7 +86,7 @@ def init(cfg: dict):
 @skill.on_activate
 def activate():
     global _active
-    _active = True
+    _active = _enabled
     return Ok()
 
 
