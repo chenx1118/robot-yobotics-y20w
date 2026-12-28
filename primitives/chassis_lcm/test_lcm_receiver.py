@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 
-import lcm
-
 from chassis_lcm.lcm_types.navigationtmp import navigationtmp
 
 
@@ -22,10 +20,15 @@ def callback(channel, data):
     )
 
 
-lc = lcm.LCM(LCM_URL)
-lc.subscribe(CHANNEL, callback)
+def main():
+    import lcm
 
-print(f"Listening on {CHANNEL}, url={LCM_URL}", flush=True)
+    lc = lcm.LCM(LCM_URL)
+    lc.subscribe(CHANNEL, callback)
+    print(f"Listening on {CHANNEL}, url={LCM_URL}", flush=True)
+    while True:
+        lc.handle()
 
-while True:
-    lc.handle()
+
+if __name__ == "__main__":
+    main()

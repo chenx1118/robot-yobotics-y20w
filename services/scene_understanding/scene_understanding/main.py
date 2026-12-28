@@ -16,9 +16,6 @@ from sensor_msgs.msg import Image
 from robonix_api import ATLAS, Deferred, Ok, Service
 from robonix_api.atlas_types import Transport
 
-# 暂时复用现有 SetDisplay.srv：
-# 请求 enable 字段忽略；
-# 响应 detail 字段保存场景描述。
 from scene_understanding_mcp import DescribeScene_Request, DescribeScene_Response
 
 
@@ -53,25 +50,25 @@ state: dict[str, Any] = {
     "jpeg_quality": 85,
 
     "prompt": (
-        "请用简洁、自然的中文描述机器人正前方的场景。"
-        "重点说明：人物、主要物品、可通行区域、明显障碍物和潜在安全风险。"
-        "只描述图片中能够看清的内容；看不清时明确说明，不要编造，"
-        "不要根据单张图片猜测精确距离。"
+        "Describe the visible scene in concise Chinese. Include people, key objects, "
+        "clear paths, obstacles and potential hazards. State uncertainty explicitly. "
+        "Do not guess precise distances from a single image."
     ),
 
     "lock": threading.Lock(),
 }
 
 
+DEFAULTS = {key: state[key] for key in ("camera_provider_id", "upstream", "model", "prompt")}
+
+
 def image_callback(msg: Image) -> None:
-    """保存最新一帧RGB图像，不在回调中请求大模型。"""
     try:
         bgr = bridge.imgmsg_to_cv2(
             msg,
             desired_encoding="bgr8",
         )
 
-        # 必须复制，否则ROS消息释放后底层内存可能失效。
         frame = bgr.copy()
 
         with state["lock"]:
@@ -94,7 +91,6 @@ def image_callback(msg: Image) -> None:
 
 
 def encode_frame_as_data_url(frame) -> str:
-    """把OpenCV图像编码为JPEG Base64 data URL。"""
     quality = int(state["jpeg_quality"])
 
     ok, encoded = cv2.imencode(
@@ -119,12 +115,11 @@ def encode_frame_as_data_url(frame) -> str:
 
 
 def extract_response_text(body: dict[str, Any]) -> str:
-    """兼容OpenAI格式的字符串或多段content返回。"""
     choices = body.get("choices")
 
     if not isinstance(choices, list) or not choices:
         raise RuntimeError(
-            f"model response has no choices: {str(body)[:500]}"
+            "No choices in the model response"
         )
 
     message = choices[0].get("message", {})
@@ -150,16 +145,16 @@ def extract_response_text(body: dict[str, Any]) -> str:
             return "\n".join(parts)
 
     raise RuntimeError(
-        f"model returned empty content: {str(body)[:500]}"
+        "The model returned empty content"
     )
 
 
 def call_qwen_vl(image_data_url: str) -> str:
-    api_key = os.environ.get("DASHSCOPE_API_KEY", "").strip()
+    api_key = (os.getenv("DASHSCOPE_API_KEY") or os.getenv("VLM_API_KEY", "")).strip()
 
     if not api_key:
         raise RuntimeError(
-            "DASHSCOPE_API_KEY is not configured"
+            "Set DASHSCOPE_API_KEY or VLM_API_KEY"
         )
 
     upstream = str(state["upstream"]).rstrip("/")
@@ -209,17 +204,15 @@ def call_qwen_vl(image_data_url: str) -> str:
     elapsed = time.monotonic() - start_time
 
     if response.status_code < 200 or response.status_code >= 300:
-        body = response.text[:1000]
-
         raise RuntimeError(
-            f"Qwen VL HTTP {response.status_code}: {body}"
+            f"Qwen VL HTTP {response.status_code}"
         )
 
     try:
         body = response.json()
     except ValueError as exc:
         raise RuntimeError(
-            f"Qwen VL returned invalid JSON: {response.text[:500]}"
+            "Qwen VL returned invalid JSON"
         ) from exc
 
     description = extract_response_text(body)
@@ -235,14 +228,13 @@ def call_qwen_vl(image_data_url: str) -> str:
 
 
 def get_latest_frame(wait_sec: float = 3.0):
-    """等待相机产生最新帧。"""
     deadline = time.monotonic() + wait_sec
 
     while time.monotonic() < deadline:
         with state["lock"]:
             latest = state["latest_frame"]
 
-            if latest is not None:
+            if latest is not None and time.monotonic() - state["latest_frame_time"] <= 1.0:
                 return latest.copy()
 
         time.sleep(0.05)
@@ -265,7 +257,7 @@ def get_latest_frame(wait_sec: float = 3.0):
 def describe_scene(
     req: DescribeScene_Request,
 ) -> DescribeScene_Response:
-    del req  # enable字段仅用于兼容现有IDL，本服务每次调用都会分析一帧。
+    del req
 
     try:
         frame = get_latest_frame(wait_sec=3.0)
@@ -275,8 +267,8 @@ def describe_scene(
                 success=False,
                 enabled=False,
                 detail=(
-                    "没有收到前方相机图像，请确认 "
-                    "realsense_camera 已启动并处于 ACTIVE 状态。"
+                    "No RGB image received. Check that "
+                    "realsense_camera is active."
                 ),
                 input_topic=str(state["input_topic"]),
             )
@@ -292,85 +284,33 @@ def describe_scene(
         )
 
     except requests.Timeout:
-        log.exception("Qwen VL request timed out")
+        log.warning("Qwen VL request timed out")
 
         return DescribeScene_Response(
             success=False,
             enabled=False,
-            detail="阿里云视觉模型请求超时。",
+            detail="The vision request timed out.",
             input_topic=str(state["input_topic"]),
         )
 
     except Exception as exc:
-        log.exception("scene description failed")
+        log.warning("Scene description failed (%s)", type(exc).__name__)
 
         return DescribeScene_Response(
             success=False,
             enabled=False,
-            detail=f"场景识别失败：{exc}",
+            detail="Scene description failed. Check the model and camera configuration.",
             input_topic=str(state["input_topic"]),
         )
 
 
 @service.on_init
 def on_init(cfg: dict):
-    camera_provider_id = str(
-        cfg.get("camera_provider_id", "realsense_camera")
-    ).strip()
-
-    upstream = str(
-        cfg.get(
-            "upstream",
-            "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        )
-    ).strip()
-
-    model = str(
-        cfg.get("model", "qwen3-vl-plus")
-    ).strip()
-
-    prompt = str(
-        cfg.get("prompt", state["prompt"])
-    ).strip()
-
-    timeout_sec = float(
-        cfg.get("timeout_sec", 45.0)
-    )
-
-    jpeg_quality = int(
-        cfg.get("jpeg_quality", 85)
-    )
-
-    if not camera_provider_id:
-        camera_provider_id = "realsense_camera"
-
-    if not upstream:
-        upstream = (
-            "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        )
-
-    if not model:
-        model = "qwen3-vl-plus"
-
-    jpeg_quality = max(50, min(jpeg_quality, 95))
-
-    state["camera_provider_id"] = camera_provider_id
-    state["upstream"] = upstream
-    state["model"] = model
-    state["prompt"] = prompt
-    state["timeout_sec"] = timeout_sec
-    state["jpeg_quality"] = jpeg_quality
-
-    log.info(
-        "init: camera_provider=%s model=%s upstream=%s "
-        "timeout=%.1fs jpeg_quality=%d",
-        camera_provider_id,
-        model,
-        upstream,
-        timeout_sec,
-        jpeg_quality,
-    )
-
+    for key in ("camera_provider_id", "upstream", "model", "prompt"):
+        value = str(cfg.get(key, "")).strip()
+        state[key] = value or DEFAULTS[key]
+    state["timeout_sec"] = float(cfg.get("timeout_sec", 45.0))
+    state["jpeg_quality"] = max(50, min(int(cfg.get("jpeg_quality", 85)), 95))
     return Ok()
 
 

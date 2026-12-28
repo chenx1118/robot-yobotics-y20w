@@ -16,8 +16,9 @@ catalog:
     - speech
   maintainers:
     - chen xin <chenxin10112022@126.com>
+    - Hourse-xing <53069275+Hourse-xing@users.noreply.github.com>
 
-name: robonix-livox
+name: robonix-yobotics-y20w
 
 env:
   LOG: "INFO"
@@ -39,7 +40,7 @@ env:
 
 system:
   atlas:
-    listen: 0.0.0.0:50051
+    listen: 127.0.0.1:50051
     log: info
 
   executor:
@@ -48,7 +49,7 @@ system:
 
   soma:
     listen: 127.0.0.1:50091
-    robot_yaml: "${ROBONIX_DEPLOY_DIR}/soma.yaml"
+    robot_yaml: ./soma.yaml
     log: info
 
   pilot:
@@ -61,7 +62,7 @@ system:
       api_format: openai
 
   liaison:
-    listen: 0.0.0.0:50081
+    listen: 127.0.0.1:50081
     log: info
 
 
@@ -71,12 +72,14 @@ primitive:
   - name: ros2_robot_stack
     path: "${ROBONIX_DEPLOY_DIR}/primitives/ros2_robot_stack"
     config:
+      livox_setup: "${Y20W_LIVOX_SETUP}"
+      lio_setup: "${Y20W_LIO_SETUP}"
+      nav_setup: "${Y20W_NAV_SETUP}"
       start_livox: true
       start_lio: true
-      start_navigation: true
+      start_navigation: false
       lio_mode: relocation
-      start_rviz: true
-      goals_path: "${ROBONIX_GOALS_PATH}"
+      start_rviz: false
 
   # Livox MID-360 LiDAR interface.
   - name: mid360_lidar
@@ -90,7 +93,7 @@ primitive:
   - name: chassis_lcm
     path: "${ROBONIX_DEPLOY_DIR}/primitives/chassis_lcm"
     config:
-      dry_run: false
+      dry_run: true
 
   # Local microphone and speaker interface.
   - name: audio_driver
@@ -119,13 +122,15 @@ service:
     config:
       goals_path: "${ROBONIX_GOALS_PATH}"
       config_path: "${ROBONIX_NAV_CONFIG_PATH}"
+      nav_setup: "${Y20W_NAV_SETUP}"
+      enabled: false
 
   # Speech recognition, wake word and speech service.
   - name: speech_asr
     path: "${ROBONIX_DEPLOY_DIR}/services/speech_asr"
     config:
       wake_words:
-        - "罗伯特"
+        - "\u7f57\u4f2f\u7279"
       wake_word_threshold: 0.20
       wake_word_boost: 3.5
       wake_word_num_threads: 2
@@ -149,10 +154,11 @@ service:
 
 
 skill:
-  # Navigate to a configured endpoint.
+  # Start, inspect or cancel the full route in goals.yaml.
   - name: navigate_to_endpoint
     path: "${ROBONIX_DEPLOY_DIR}/skills/navigate_to_endpoint"
-    config: {}
+    config:
+      enabled: false
 
   # Robot chassis motion and posture control.
   - name: chassis_control

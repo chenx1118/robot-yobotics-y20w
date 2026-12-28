@@ -1,19 +1,13 @@
-# ============================================================
 # iPlanner Navigation System - Configuration File
-# ============================================================
-
-# ---------------------
-# ROS 话题配置
-# ---------------------
 topics:
-  local_frame: "base"       #局部坐标系
-  goal: "/goal"             #目标点
-  cloud: "/cloud_positive"  # 单 Livox 实时局部点云（frame: livox）
-  odom: "/lio/robo/odom"    # base 位姿（map -> base），与局部点云/机器人控制坐标一致
+  local_frame: "base"
+  goal: "/goal"
+  cloud: "/cloud_positive"
+  odom: "/lio/robo/odom"
   goal_status: "/goal_status"
-  final_goal_arrived: "/final_goal_arrived" # 跟踪器统一确认最后目标已满足位置/姿态/保持时间
-  path: "/ip_path"        #规划出的路径
-  fear_path: "/ip_path_fear"    #恐惧路径
+  final_goal_arrived: "/final_goal_arrived"
+  path: "/ip_path"
+  fear_path: "/ip_path_fear"
   planner_status: "/ip_planner_status"
   planner_ready: "/ip_planner_ready"
   inflat_cloud: "/inflat_cloud"
@@ -22,226 +16,191 @@ topics:
   plan_num: "plan_num"
   ob_map: "/ob_map"
   skip_flag: "/goal_skip_flag"
-  action_flag: "/inspection_action_flag"   # 到点任务动作标志
-  motor_voltage: "/motor_voltage"   # 电机母线电压/电池电压
-  timer: "/ip_timer"   #规划总时间
-  cmd_vel: "/cmd_vel"   #规划出来的速度
-  nav_enabled: "/nav_enabled" # false 时路径跟随持续输出零速度；也可调用 /nav_enable 服务
+  action_flag: "/inspection_action_flag"
+  motor_voltage: "/motor_voltage"
+  timer: "/ip_timer"
+  cmd_vel: "/cmd_vel"
+  nav_enabled: "/nav_enabled"
 
-# ---------------------
-# 目标点参数
-# ---------------------
 goals:
-  tolerance: 0.3        # 距离目标点小于该值才算真正到达（米）
-  penultimate_x_tolerance: 0.1         # 倒数第二个目标点局部 x 方向误差阈值（米）
-  penultimate_y_tolerance: 0.03         # 倒数第二个目标点局部 y 方向误差阈值（米）
-  penultimate_yaw_tolerance_deg: 8.0   # 倒数第二个目标点单独的朝向误差阈值（度）
-  penultimate_hold_duration: 0.4       # 倒数第二个目标点阈值满足后需保持的时间（秒）
-  frame_id: "map"       # 与 SuperLIO 的全局坐标系保持一致
-  planner_ready_wait: 10.0  # 首个目标点等待规划器ready的最长时间（秒）
-  skip_delay: 0.5       # 跳过当前目标点后，切换到下一个目标点前的停顿时间（秒）
+  tolerance: 0.3
+  penultimate_x_tolerance: 0.1
+  penultimate_y_tolerance: 0.03
+  penultimate_yaw_tolerance_deg: 8.0
+  penultimate_hold_duration: 0.4
+  frame_id: "map"
+  planner_ready_wait: 10.0
+  skip_delay: 0.5
 
-# ---------------------
-# 低电压自主回充
-# ---------------------
 auto_charge:
   enabled: true
-  low_voltage_threshold: 35.0    # motor_voltage 低于该值时触发回充
+  low_voltage_threshold: 35.0
   approach_name: "charging_approach"
-  approach_goal: [1.321,0.010,0.371,-0.010,0.008,-0.033,0.999]   # 充电板正前方预对接点，需按现场实际修改
+  approach_goal: [1.321,0.010,0.371,-0.010,0.008,-0.033,0.999]
   approach_stay_time: 0.0
-  align_trigger_distance: 0.2   # 进入预对接校正阶段的距离阈值（米）
-  align_x_tolerance: 0.08        # 预对接阶段允许切换到上板点的前后误差阈值（米）
-  align_y_tolerance: 0.02        # 预对接阶段允许切换到上板点的横向误差阈值（米）
-  align_yaw_tolerance_deg: 8.0   # 预对接阶段允许切换到上板点的航向误差阈值（度）
-  align_hold_duration: 0.4       # 上述误差连续保持这么久，才允许切到上板点（秒）
-  align_forward_speed: 0.10      # 预对接阶段前后修正速度，匹配底盘有效 x 速度
-  align_lateral_speed: 0.23    # 预对接阶段 y 为正时的横移修正速度，需大于 0.2
-  align_lateral_negative_speed: 0.25  # 预对接阶段 y 为负时的横移修正速度，
-  align_yaw_speed: 0.38          # 预对接阶段航向修正角速度，避免只身子动腿不动
+  align_trigger_distance: 0.2
+  align_x_tolerance: 0.08
+  align_y_tolerance: 0.02
+  align_yaw_tolerance_deg: 8.0
+  align_hold_duration: 0.4
+  align_forward_speed: 0.10
+  align_lateral_speed: 0.23
+  align_lateral_negative_speed: 0.25
+  align_yaw_speed: 0.38
   dock_name: "charging_dock"
-  dock_goal: [0.13,0.010,0.370,-0.017,0.007,-0.016,1.000]   # 充电板位姿，需按现场实际修改
+  dock_goal: [0.13,0.010,0.370,-0.017,0.007,-0.016,1.000]
   dock_stay_time: 0.0
 
-# ---------------------
-# 语音播报（千问 TTS）
-# ---------------------
 speech:
   enabled: true
-  cache_enabled: true          # 同一文本只生成一次
-  cache_dir: "speech_cache"    # 相对路径写到 XDG/用户缓存目录，也可填可写的绝对路径
-  preload_on_start: true       # 启动 goal.py 时先把需要播报的文本预生成到缓存
-  preload_only_play_goals: true  # 只预生成 play=true 的目标点语音
+  cache_enabled: true
+  cache_dir: "speech_cache"
+  preload_on_start: true
+  preload_only_play_goals: true
   model: "sambert-zhishu-v1"
   format: "wav"
   sample_rate: 16000
   timeout: 60.0
   volume: 100
-  api_key: ""                  # 不要把密钥提交到代码库；默认从 api_key_env 读取
+  api_key: ""
   api_key_env: "DASHSCOPE_API_KEY"
   player: "aplay"
 
-# ---------------------
-# 全局路径规划
-# ---------------------
 global_planning:
   enabled: false
-  lookahead_distance: 1.5     # 从全局路径上向前取多远作为局部规划子目标
-  replan_period: 1.0          # 全局路径重规划周期（秒）
-  replan_deviation_distance: 0.8  # 机器人偏离全局路径超过该距离时才触发重新规划
-  occupied_threshold: 65      # 地图栅格大于等于该值时视为不可通行
-  treat_unknown_as_obstacle: false   # 是否把未知区域也视为不可通行
-  robot_inscribed_radius: 0.45       # 机器人半宽/最小贴障安全半径（米），该范围内直接封死
-  obstacle_inflation_radius: 0.3    # 障碍物膨胀半径（米），越大越不贴墙，也越难穿窄缝
-  cost_scaling_factor: 8.0           # 膨胀代价衰减系数，越大表示靠近障碍时代价升高越快
+  lookahead_distance: 1.5
+  replan_period: 1.0
+  replan_deviation_distance: 0.8
+  occupied_threshold: 65
+  treat_unknown_as_obstacle: false
+  robot_inscribed_radius: 0.45
+  obstacle_inflation_radius: 0.3
+  cost_scaling_factor: 8.0
 
-# ---------------------
-# 障碍物检测参数（检查目标点是否被阻挡）
-# ---------------------
 obstacle_detection:
-  check_radius: 0.4          # 目标点检测半径（米）
-  min_obstacle_points: 5     # 认为有障碍物的最少点数
-  blocked_threshold: 3       # 连续多帧检测到阻挡才触发，避免单帧噪声误跳目标
-  check_distance: 1     # 距离目标多远开始检测（米）
+  check_radius: 0.4
+  min_obstacle_points: 5
+  blocked_threshold: 3
+  check_distance: 1
 
-# ---------------------
-# 栅格障碍物提取参数（从点云提取障碍物）
-# ---------------------
 grid_obstacle_extraction:
-  robot_height: 0.6          # 机器人高度（米），用于点云高度补偿
-  obstacle_height_min: -0.40 # 参与栅格高度差计算的最低点
-  obstacle_height_max: 0.80  # 仅使用该高度以下的点，过滤顶部/树冠等不可碰撞回波
-  # 标定后的地面位于 base 的 z=0；留出 5 cm 点云噪声余量，避免把地面
-  # 单层回波当障碍。15 cm 的高度突变判据仍会保留真实台阶/障碍。
-  sparse_obstacle_height_min: 0.05 # 无地面回波作参照时，单点高于此值才视为障碍
-  height_threshold: 0.15     # 高度突变阈值，超过此值认为是障碍物（米）
-  grid_resolution: 0.1       # 栅格分辨率（米/格）
-  grid_range: 5.0            # 栅格范围（米，以机器人为中心）
-  near_obstacle_radius: 0.1  # 近场范围内只要栅格有点就视为障碍物（米）
-  obstacle_memory_enabled: true      # 启用短时障碍格记忆，缓解近场盲区导致的障碍消失
-  obstacle_memory_retention: 0.6     # 障碍格在 odom 稳定坐标系中的保留时间（秒）
-  obstacle_memory_resolution: 0.1    # 障碍记忆去重分辨率（米）
-  final_goal_ignore_low_obstacle_enabled: false  # 禁止末段清空低矮障碍；原先 2m 阈值会过滤全部有效障碍
-  final_goal_ignore_low_obstacle_height: 2     # 低于该高度的点不参与最后阶段障碍判断（米）
-  final_goal_ignore_low_obstacle_distance: 1.5   # 距离最后目标点小于该值时启用低矮点忽略（米）0.6
+  robot_height: 0.6
+  obstacle_height_min: -0.40
+  obstacle_height_max: 0.80
+  sparse_obstacle_height_min: 0.05
+  height_threshold: 0.15
+  grid_resolution: 0.1
+  grid_range: 5.0
+  near_obstacle_radius: 0.1
+  obstacle_memory_enabled: true
+  obstacle_memory_retention: 0.6
+  obstacle_memory_resolution: 0.1
+  final_goal_ignore_low_obstacle_enabled: false
+  final_goal_ignore_low_obstacle_height: 2
+  final_goal_ignore_low_obstacle_distance: 1.5
 
-# ---------------------
-# 恐惧反应参数（检测路径是否无效）
-# ---------------------
 fear_reaction:
-  buffer_size: 1             # 连续 2 帧路径碰撞即停车/恢复，避免高速下等待 6 帧
-  fear_threshold: 0.5        # 恐惧值阈值
-  lookahead_distance: 1.5    # 恐惧判定只检查前方这段路径（米）
-  forward_speed: 0.2        # 脱困前向试探速度（米/秒）
-  reverse_speed: 0.25        # 脱困后退速度（米/秒）
-  lateral_speed: 0.3        # 脱困侧移速度（米/秒）
-  turn_speed: 0.55           # 脱困转向角速度（弧度/秒）
-  obstacle_height_min: -0.4  # 脱困避障点云最低高度（米）
-  obstacle_height_max: 1.2   # 脱困避障点云最高高度（米）
-  forward_check_x: 0.85      # 前向试探检测长度（米）
-  forward_check_y: 0.45      # 前向试探检测半宽（米）
-  reverse_check_x: 0.75      # 后退检测长度（米）
-  reverse_check_y: 0.55      # 后退检测半宽（米）
-  lateral_check_x: 0.65      # 侧移检测前向长度（米）
-  lateral_check_y: 0.75      # 侧移检测侧向长度（米）
-  turn_check_x: 0.55         # 原地转向检测前后长度（米）
-  turn_check_y: 0.75         # 原地转向检测半宽（米）
-  clearance: 0.08            # 机器人附近保留安全带（米）
+  buffer_size: 1
+  fear_threshold: 0.5
+  lookahead_distance: 1.5
+  forward_speed: 0.2
+  reverse_speed: 0.25
+  lateral_speed: 0.3
+  turn_speed: 0.55
+  obstacle_height_min: -0.4
+  obstacle_height_max: 1.2
+  forward_check_x: 0.85
+  forward_check_y: 0.45
+  reverse_check_x: 0.75
+  reverse_check_y: 0.55
+  lateral_check_x: 0.65
+  lateral_check_y: 0.75
+  turn_check_x: 0.55
+  turn_check_y: 0.75
+  clearance: 0.08
 
-# ---------------------
-# 规划算法参数
-# ---------------------
 planning:
-  trajectory_mode: "linear"              # 避障路径保持碰撞检查过的折线，避免样条切过障碍拐角
-  trajectory_step: 0.1                   # 路径采样间距/步长
-  trajectory_smoothing_iterations: 2     # smooth 模式圆滑次数，越大越圆滑
-  prefer_gap_strategy: false             # 优先混合局部搜索；简单缺口策略仅作搜索失败时兜底
-  use_local_search_fallback: true        # 缺口策略仍碰撞时，退回局部搜索兜底
-  direct_path_check: true                # 直达目标通道无障碍时不绕障
-  direct_path_width: 0.65                # 直达目标通道宽度，米
-  robot_radius: 0.5                     # 机器人等效半径，米
-  robot_length: 0.80                     # 机器人车体长度，米
-  robot_width: 0.6                      # 机器人车体宽度，米
-  safety_margin: 0.1                    # 附加安全余量，米
-  self_filter_margin: 0.08              # 机器人本体/近场噪声过滤余量，米
-  local_grid_resolution: 0.10            # 局部搜索栅格分辨率，米
-  local_search_extent: 4.0               # 局部搜索边长一半，米
-  goal_reach_tolerance: 0.20             # 搜索终止容差，米
-  hybrid_motion_step: 0.20               # 混合搜索单步长度，米
-  heading_bins: 24                       # 朝向离散数量
-  allow_reverse: false                   # 是否允许倒车搜索
-  allow_in_place_turn: true              # 是否允许原地小角度调整
-  in_place_turn_angle: 0.26              # 原地转向单步角度，弧度
-  local_search_max_expansions: 12000     # 局部搜索最大展开节点数
-  footprint_check_stride: 1              # 逐点检查轨迹碰撞，避免隔点漏检细障碍
-  turn_lock_cycle_budget: 6              # 选定左绕/右绕后，优先保持该方向的规划周期数
-  turn_switch_score_margin: 0.08         # 反向候选必须明显更优，才允许切换绕障方向
-  side_clearance_weight: 0.8             # 候选绕障侧向路径贴障碍时的额外惩罚权重
-  local_radius: 2.0                      # 局部规划半径（米）
-  safe_radius: 0.4                       # 安全检查半径（米）
-  safe_dis_gap: 0.8                      # 障碍物间隙安全距离（米）
-  search_re_dis: 0.5                     # 搜索半径（米）
-  
-  # 端点得分权重
-  g_w_d: 1.2                             # 全局距离权重
-  g_w_a_base: 1.25                       # 全局角度权重基数
-  e_w_d: 0.8                             # 局部距离权重
-  e_w_a_base: 1.2                        # 局部角度权重基数
-  
-  mid_goal_offset: 0.6                   # 中间目标点偏移距离（米）
-  
-  # 膨胀参数
-  inflation_voxel_size: 0.02             # 膨胀体素大小（米）
-  inflation_range: 0.1                   # 膨胀范围（米）
-  
-  # 二次安全检查半径
-  safe_radius_mid: 0.4                   # 中间目标点安全检查半径
-  safe_radius_half: 0.3                  # 半目标点安全检查半径
+  trajectory_mode: "linear"
+  trajectory_step: 0.1
+  trajectory_smoothing_iterations: 2
+  prefer_gap_strategy: false
+  use_local_search_fallback: true
+  direct_path_check: true
+  direct_path_width: 0.65
+  robot_radius: 0.5
+  robot_length: 0.80
+  robot_width: 0.6
+  safety_margin: 0.1
+  self_filter_margin: 0.08
+  local_grid_resolution: 0.10
+  local_search_extent: 4.0
+  goal_reach_tolerance: 0.20
+  hybrid_motion_step: 0.20
+  heading_bins: 24
+  allow_reverse: false
+  allow_in_place_turn: true
+  in_place_turn_angle: 0.26
+  local_search_max_expansions: 12000
+  footprint_check_stride: 1
+  turn_lock_cycle_budget: 6
+  turn_switch_score_margin: 0.08
+  side_clearance_weight: 0.8
+  local_radius: 2.0
+  safe_radius: 0.4
+  safe_dis_gap: 0.8
+  search_re_dis: 0.5
 
-# ---------------------
-# 路径跟踪参数（Pure Pursuit）
-# ---------------------
+  g_w_d: 1.2
+  g_w_a_base: 1.25
+  e_w_d: 0.8
+  e_w_a_base: 1.2
+
+  mid_goal_offset: 0.6
+
+  inflation_voxel_size: 0.02
+  inflation_range: 0.1
+
+  safe_radius_mid: 0.4
+  safe_radius_half: 0.3
+
 path_following:
-  max_vel: 0.5                           # 降低局部避障最高速度，给 10Hz 点云/重规划留制动距离
-  lookahead: 0.35                        # 缩短前视，避免 Pure Pursuit 直线切过绕障拐点
-  max_yaw: 1                           # 最大角速度（弧度/秒）
-  smooth: 0.35                           # 速度平滑系数
-  orient_radius: 1.0                     # 姿态精控半径（米）
-  yaw_k: 1.0                             # 姿态控制增益
-  vel_scale_normal: 0.7                  # 转向速度缩放
-  min_effective_x_speed: 0.10            # 强化学习底盘的最小有效前向速度，低于此值时抬到该阈值
-  min_effective_yaw_speed: 0.0          # 确实需要转向调整时，角速度低于此值会被抬到该阈值
-  min_effective_yaw_error_deg: 4.0       # 只有航向误差大于该阈值（度）时，才启用角速度托底
-  min_effective_speed_disable_distance: 0.03  # 距离目标小于该值时关闭最小速度托底，避免冲过头
-  stop_position_tolerance: 0.03          # 进入该距离后锁定平移为 0，避免在目标点前后徘徊
-  stop_position_release_tolerance: 0.04  # 只有重新偏离到该距离外，才解除近目标停止锁定
-  final_goal_align_lateral_speed: 0.23   # 最后一个目标点 y 为正时的侧移微调速度，需大于 0.2
-  final_goal_align_lateral_negative_speed: 0.25  # 最后一个目标点 y 为负时的侧移微调速度，实际输出小于 -0.22
-  final_goal_align_yaw_speed: 0.20       # 最后一个目标点进入位置阈值后，用于微调朝向的角速度
-  final_goal_align_y_tolerance: 0.01     # 最后一个目标点进入位置阈值后，侧向误差小于该值才算横向对齐
-  in_place_turn_angle_threshold: 2.6     # 航向误差超过该阈值时尝试原地转向（约149度）
-  in_place_turn_release_threshold: 2.2   # 原地转向退出阈值（约126度），小于进入阈值形成回差
-  in_place_turn_min_distance: 0.35       # 仅在目标仍有一定距离时启用原地转向
-  in_place_turn_check_x: 0.55            # 原地转向时前后碰撞检查半长
-  in_place_turn_check_y: 0.75            # 原地转向时左右碰撞检查半宽
-  goal_switch_pause: 0.01                 # 发布新目标点后，机器人先停顿这么久再开始运动
-  final_goal_arrive_dist_thresh: 0.02    # 最后一个目标点触发 ar_track 的距离阈值（米）
-  final_goal_arrive_yaw_thresh_deg: 3.0  # 最后一个目标点触发 ar_track 的航向误差阈值（度）
-  final_goal_arrive_hold_duration: 2.0   # 连续稳定 2 秒再确认，避免机器人尚未稳定时过早完成
-  final_goal_arrive_release_dist_thresh: 0.08 # 完成后漂出该距离则自动恢复跟踪（米）
-  final_goal_arrive_release_yaw_thresh_deg: 8.0 # 完成后朝向漂出该角度则自动恢复跟踪
-  ar_track_hold_duration: 3.0            # ar_track=3 发布保持时间；期间持续监控终点误差
-  final_goal_stuck_detect_distance: 0.05   # 最后目标点附近进入卡滞检测的距离阈值（米）
-  final_goal_stuck_recovery_enabled: false # 默认禁用末端横移脉冲，避免到点后再次移动
-  final_goal_stuck_velocity_threshold: 0.10  # 三轴速度都低于该值并持续一段时间，认为末端可能卡滞
-  final_goal_stuck_duration: 1         # 末端低速卡滞持续时间（秒）
-  final_goal_stuck_lateral_pulse_speed: 0.16   # 末端卡滞时沿 real_goal_y 方向注入的横移脉冲速度
-  final_goal_stuck_lateral_pulse_duration: 1  # 末端卡滞横移脉冲持续时间（秒）
-  final_goal_stuck_cooldown: 0.6          # 两次末端横移脉冲之间的冷却时间（秒）
+  max_vel: 0.5
+  lookahead: 0.35
+  max_yaw: 1
+  smooth: 0.35
+  orient_radius: 1.0
+  yaw_k: 1.0
+  vel_scale_normal: 0.7
+  min_effective_x_speed: 0.10
+  min_effective_yaw_speed: 0.0
+  min_effective_yaw_error_deg: 4.0
+  min_effective_speed_disable_distance: 0.03
+  stop_position_tolerance: 0.03
+  stop_position_release_tolerance: 0.04
+  final_goal_align_lateral_speed: 0.23
+  final_goal_align_lateral_negative_speed: 0.25
+  final_goal_align_yaw_speed: 0.20
+  final_goal_align_y_tolerance: 0.01
+  in_place_turn_angle_threshold: 2.6
+  in_place_turn_release_threshold: 2.2
+  in_place_turn_min_distance: 0.35
+  in_place_turn_check_x: 0.55
+  in_place_turn_check_y: 0.75
+  goal_switch_pause: 0.01
+  final_goal_arrive_dist_thresh: 0.02
+  final_goal_arrive_yaw_thresh_deg: 3.0
+  final_goal_arrive_hold_duration: 2.0
+  final_goal_arrive_release_dist_thresh: 0.08
+  final_goal_arrive_release_yaw_thresh_deg: 8.0
+  ar_track_hold_duration: 3.0
+  final_goal_stuck_detect_distance: 0.05
+  final_goal_stuck_recovery_enabled: false
+  final_goal_stuck_velocity_threshold: 0.10
+  final_goal_stuck_duration: 1
+  final_goal_stuck_lateral_pulse_speed: 0.16
+  final_goal_stuck_lateral_pulse_duration: 1
+  final_goal_stuck_cooldown: 0.6
 
-# ---------------------
-# 日志配置
-# ---------------------
 logging:
-  log_dir: "logs"                        # 相对路径写到 ROS/XDG/用户状态目录，也可填绝对路径
-  retain_days: 0.1                        # 日志保留天数，超期自动清理
+  log_dir: "logs"
+  retain_days: 0.1

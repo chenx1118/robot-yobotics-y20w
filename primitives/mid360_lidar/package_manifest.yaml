@@ -16,10 +16,12 @@ package:
     - livox
     - mid360
   maintainers:
-    - Your Name <you@example.com>
+    - chenx1118
+    - Hourse-xing
   license: Apache-2.0
 
 capabilities:
   - name: robonix/primitive/lidar/lidar3d
+    transport: ros2
 
 depends: []

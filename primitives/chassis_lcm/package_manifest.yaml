@@ -6,7 +6,8 @@ package:
   description: Robonix chassis primitive using LCM to control the lower controller.
   tags: [primitive, chassis, lcm]
   maintainers:
-    - Robonix User
+    - chenx1118
+    - Hourse-xing
   license: MIT
 
 build: bash scripts/build.sh
@@ -17,5 +18,8 @@ start: bash scripts/start.sh
 # contract surface. Only skills need package-local capabilities/.
 capabilities:
   - name: robonix/primitive/chassis/move
+    transport: grpc
+  - name: robonix/primitive/quadruped/posture
+    transport: grpc
 
 depends: []
